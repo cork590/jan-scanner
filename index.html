@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="JANスキャナー">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0b4f9c">
+<link rel="manifest" href="manifest.json">
+<title>JANスキャナー</title>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/zxing-browser.min.js"></script>
+<style>
+:root {
+  --bg: #f4f5f7; --card: #fff; --text: #16181d; --sub: #5b6270; --line: #dde0e6;
+  --main: #0b4f9c; --book2: #8a3c00; --ok: #137333; --warn: #b3261e; --pend: #9a6700;
+  --btn: #0b4f9c; --btn-text: #fff; --soft: #e8eef8;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111317; --card: #1c1f25; --text: #eef0f4; --sub: #a3a9b5; --line: #30343c;
+    --main: #6ea8ff; --book2: #f0a060; --ok: #5cc87a; --warn: #ff8a80; --pend: #e3b341;
+    --btn: #2f6fd0; --btn-text: #fff; --soft: #223049;
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  font-size: 17px; line-height: 1.5;
+  padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 16px);
+}
+header {
+  position: sticky; top: 0; z-index: 5; background: var(--bg);
+  display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line);
+}
+header h1 { font-size: 18px; margin: 0; flex: 1; }
+.iconbtn { border: 0; background: none; color: var(--text); font-size: 22px; padding: 4px 8px; }
+main { padding: 12px 16px; max-width: 640px; margin: 0 auto; }
+.hidden { display: none !important; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+.card h2 { font-size: 15px; color: var(--sub); margin: 0 0 8px; font-weight: 600; }
+button.big {
+  display: block; width: 100%; min-height: 54px; border: 0; border-radius: 12px;
+  background: var(--btn); color: var(--btn-text); font-size: 18px; font-weight: 700; margin: 8px 0;
+}
+button.sub, a.sub {
+  display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text);
+  font-size: 16px; font-weight: 600; margin: 6px 0; text-decoration: none; text-align: center; padding: 0 10px;
+}
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.row2 > * { margin: 0; }
+
+/* スキャナー */
+#scanBox { position: relative; border-radius: 14px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; }
+#video { width: 100%; height: 100%; object-fit: cover; display: block; }
+#scanBox .guide { position: absolute; left: 10%; right: 10%; top: 50%; height: 2px; background: #ff3b30; box-shadow: 0 0 8px #ff3b30; }
+#scanBox .msg { position: absolute; inset: auto 0 0 0; padding: 8px; color: #fff; font-size: 14px; text-align: center; background: rgba(0,0,0,.45); }
+#manualRow { display: flex; gap: 8px; margin-top: 8px; }
+input, select, textarea {
+  width: 100%; font-size: 18px; padding: 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--card); color: var(--text); font-family: inherit;
+}
+#manualRow input { flex: 1; }
+#manualRow button { width: auto; padding: 0 18px; margin: 0; }
+label.f { display: block; font-size: 14px; color: var(--sub); margin: 10px 0 4px; font-weight: 600; }
+
+/* 結果 */
+.jan { font-size: 22px; font-weight: 800; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+.verdict { font-size: 20px; font-weight: 800; margin: 4px 0; }
+.verdict.ok { color: var(--ok); } .verdict.none { color: var(--warn); }
+.book { border-left: 5px solid var(--main); padding-left: 10px; margin: 12px 0; }
+.book.book2 { border-left-color: var(--book2); }
+.book .bname { font-weight: 800; font-size: 15px; }
+.prod { display: flex; gap: 10px; padding: 8px 0; border-top: 1px dashed var(--line); }
+.prod:first-of-type { border-top: 0; }
+.prod img { width: 56px; height: 56px; object-fit: contain; background: #fff; border-radius: 8px; flex: none; }
+.prod .info { flex: 1; min-width: 0; }
+.prod .name { font-size: 15px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.prod .meta { font-size: 13px; color: var(--sub); }
+.stock { text-align: right; flex: none; min-width: 64px; }
+.stock .n { font-size: 28px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stock .n.zero { color: var(--sub); }
+.stock .l { font-size: 12px; color: var(--sub); }
+.tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 0 6px; border-radius: 6px; background: var(--soft); color: var(--text); margin-right: 4px; }
+.tag.pend { background: transparent; border: 1px solid var(--pend); color: var(--pend); }
+.tag.done { background: transparent; border: 1px solid var(--ok); color: var(--ok); }
+.empty { color: var(--sub); font-size: 14px; }
+.last { font-size: 18px; font-weight: 800; }
+.last small { font-size: 14px; color: var(--sub); font-weight: 600; }
+table.pur { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 4px; }
+table.pur td { padding: 4px 4px 4px 0; border-top: 1px solid var(--line); vertical-align: top; }
+table.pur td.d { white-space: nowrap; font-variant-numeric: tabular-nums; }
+table.pur td.q { white-space: nowrap; text-align: right; font-weight: 700; }
+
+/* 国の切り替え */
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.chip { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px; padding: 6px 14px; font-size: 15px; font-weight: 700; }
+.chip.on { background: var(--btn); border-color: var(--btn); color: var(--btn-text); }
+.note { font-size: 13px; color: var(--sub); margin: 6px 0 0; }
+.err { color: var(--warn); font-weight: 700; white-space: pre-wrap; }
+.okmsg { color: var(--ok); font-weight: 700; }
+.spinner { text-align: center; padding: 28px 0; color: var(--sub); }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.seg button { min-height: 48px; border-radius: 10px; border: 2px solid var(--line); background: var(--card); color: var(--text); font-size: 16px; font-weight: 700; }
+.seg button.on.main { border-color: var(--main); background: var(--main); color: #fff; }
+.seg button.on.book2 { border-color: var(--book2); background: var(--book2); color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>JANスキャナー</h1>
+  <button class="iconbtn" id="btnSettings" aria-label="設定">⚙︎</button>
+</header>
+
+<main>
+  <!-- スキャン -->
+  <section id="vScan">
+    <div id="scanBox">
+      <video id="video" playsinline muted autoplay></video>
+      <div class="guide"></div>
+      <div class="msg" id="scanMsg">バーコードを赤い線に合わせてください</div>
+    </div>
+    <div class="row2" style="margin-top:8px">
+      <button class="sub" id="btnPhoto">📷 写真で読む</button>
+      <button class="sub" id="btnRestart">カメラを再起動</button>
+    </div>
+    <input type="file" id="photoInput" accept="image/*" capture="environment" class="hidden">
+    <div id="manualRow">
+      <input id="manualJan" inputmode="numeric" pattern="[0-9]*" placeholder="JAN を手で入れる" autocomplete="off">
+      <button class="big" id="btnManual">検索</button>
+    </div>
+    <p class="note" id="scanErr"></p>
+  </section>
+
+  <!-- 結果 -->
+  <section id="vResult" class="hidden">
+    <div id="resultBody"></div>
+    <button class="big" id="btnNext">次をスキャン</button>
+  </section>
+
+  <!-- 登録 -->
+  <section id="vRegister" class="hidden">
+    <div class="card">
+      <h2>商品データに登録</h2>
+      <div class="jan" id="regJan"></div>
+      <label class="f">登録先</label>
+      <div class="seg" id="regBook"></div>
+      <label class="f" for="regName">商品名（必須）</label>
+      <input id="regName" autocomplete="off">
+      <label class="f" for="regAsin">ASIN（わかれば）</label>
+      <input id="regAsin" autocapitalize="characters" autocomplete="off" placeholder="B0XXXXXXXX">
+      <div class="row2" style="margin-top:6px">
+        <a class="sub" id="regFindAmazon" target="_blank" rel="noopener">Amazonで探す</a>
+        <a class="sub" id="regFindSc" target="_blank" rel="noopener">セラセンで探す</a>
+      </div>
+      <label class="f">出品する国（ASIN の末尾 _US など）</label>
+      <div class="chips" id="regCountry"></div>
+      <div class="row2">
+        <div><label class="f" for="regPrice">仕入値・税込（1個）</label><input id="regPrice" inputmode="decimal"></div>
+        <div><label class="f" for="regIrisu">入数</label><input id="regIrisu" inputmode="numeric" value="1"></div>
+      </div>
+      <label class="f" for="regMemo">メモ（店舗名など）</label>
+      <input id="regMemo" autocomplete="off">
+      <p class="note">FNSKU・HS コードなどは、あとで PC で入れてください。FNSKU が入るまで在庫は空欄で表示されます。</p>
+      <p id="regMsg"></p>
+      <button class="big" id="btnRegDo">登録する</button>
+      <button class="sub" id="btnRegCancel">やめる</button>
+    </div>
+  </section>
+
+  <!-- 設定 -->
+  <section id="vSettings" class="hidden">
+    <div class="card">
+      <h2>サーバーの設定</h2>
+      <label class="f" for="setUrl">GAS の Web アプリ URL（…/exec）</label>
+      <input id="setUrl" autocomplete="off" autocapitalize="off" placeholder="https://script.google.com/macros/s/…/exec">
+      <label class="f" for="setKey">合言葉</label>
+      <input id="setKey" autocomplete="off" autocapitalize="off">
+      <p id="setMsg"></p>
+      <button class="big" id="btnSetSave">保存して接続を確認</button>
+      <button class="sub" id="btnSetBack">戻る</button>
+      <p class="note">設定はこの端末にだけ保存されます。</p>
+    </div>
+  </section>
+</main>
+
+<script>
+'use strict';
+// ───────── 国ごとのセラーセントラル ─────────
+// 北米統合アカウント（US・CA・MX）は sellercentral.amazon.com。国は mons_sel_mkid で切り替える。
+const MARKETS = {
+  US: { sc: 'https://sellercentral.amazon.com', mk: 'ATVPDKIKX0DER', shop: 'https://www.amazon.com' },
+  CA: { sc: 'https://sellercentral.amazon.com', mk: 'A2EUQ1WTGCTBG2', shop: 'https://www.amazon.ca' },
+  MX: { sc: 'https://sellercentral.amazon.com', mk: 'A1AM78C64UM0Y8', shop: 'https://www.amazon.com.mx' },
+  UK: { sc: 'https://sellercentral.amazon.co.uk', mk: 'A1F83G8C2ARO7P', shop: 'https://www.amazon.co.uk' },
+  AU: { sc: 'https://sellercentral.amazon.com.au', mk: 'A39IBJ37TRP1C6', shop: 'https://www.amazon.com.au' },
+};
+const MARKET_KEYS = Object.keys(MARKETS);
+
+function scLinks(market, q, jan) {
+  const m = MARKETS[market];
+  const mk = '&mons_sel_mkid=' + m.mk;
+  const e = encodeURIComponent;
+  return {
+    inventory: m.sc + '/myinventory/inventory?searchField=all&searchTerm=' + e(q) + mk,
+    fba: m.sc + '/myinventory/inventory?fulfilledBy=AFN&searchField=all&searchTerm=' + e(q) + mk,
+    addProduct: m.sc + '/product-search/search?q=' + e(jan || q) + mk,
+    shop: /^[A-Z0-9]{10}$/.test(q) ? m.shop + '/dp/' + q : m.shop + '/s?k=' + e(jan || q),
+  };
+}
+
+// ───────── 保存（この端末だけ） ─────────
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('jans.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('jans.' + k, JSON.stringify(v)); } catch (e) {} },
+};
+// URL の #api=…&key=… で設定を受け取る（PC から送ったリンクを iPhone で開くだけで設定できる）
+(function () {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('api')) store.set('api', h.get('api'));
+  if (h.get('key')) store.set('key', h.get('key'));
+  if (h.get('api') || h.get('key')) history.replaceState(null, '', location.pathname + location.search);
+})();
+
+let market = store.get('market', 'US');
+let books = store.get('books', [{ key: 'main', name: 'Amazon1', color: '#0b4f9c' }, { key: 'book2', name: 'Amazon2', color: '#8a3c00' }]);
+let last = null;   // 直近の検索結果
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function api(action, body) {
+  const url = store.get('api', '');
+  if (!url) { show('vSettings'); throw new Error('最初にサーバーの URL と合言葉を設定してください。'); }
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ action: action, key: store.get('key', '') }, body || {})),
+    redirect: 'follow',
+  });
+  const text = await res.text();
+  let data;
+  try { data = JSON.parse(text); } catch (e) { throw new Error('サーバーの応答が読めません。URL が …/exec か、公開範囲が「全員」か確認してください。'); }
+  if (!data.ok) { const err = new Error(data.error || 'エラー'); err.auth = data.auth; throw err; }
+  return data;
+}
+
+// ───────── 画面の切り替え ─────────
+function show(id) {
+  ['vScan', 'vResult', 'vRegister', 'vSettings'].forEach((v) => $(v).classList.toggle('hidden', v !== id));
+  if (id === 'vScan') startCamera(); else stopCamera();
+  window.scrollTo(0, 0);
+}
+
+// ───────── カメラ ─────────
+let reader = null;
+let controls = null;
+let busy = false;
+
+function zxingReady() { return typeof ZXingBrowser !== 'undefined' && ZXingBrowser.BrowserMultiFormatReader; }
+
+async function startCamera() {
+  $('scanErr').textContent = '';
+  if (controls) return;
+  if (!zxingReady()) { $('scanErr').textContent = '読み取りの部品を読み込めませんでした。電波を確認して開き直してください。手入力は使えます。'; return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('scanErr').textContent = 'このブラウザではカメラが使えません。Safari で開くか「写真で読む」を使ってください。'; return; }
+  reader = reader || new ZXingBrowser.BrowserMultiFormatReader();
+  busy = false;
+  try {
+    controls = await reader.decodeFromConstraints(
+      { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } },
+      $('video'),
+      (result) => { if (result && !busy) onCode(result.getText()); }
+    );
+    $('scanMsg').textContent = 'バーコードを赤い線に合わせてください';
+  } catch (e) {
+    controls = null;
+    $('scanErr').textContent = 'カメラを開けませんでした（' + (e.name || e.message) + '）。設定 → Safari → カメラ を「許可」にするか、「写真で読む」を使ってください。';
+  }
+}
+function stopCamera() {
+  if (controls) { try { controls.stop(); } catch (e) {} controls = null; }
+}
+
+/** EAN-13 / EAN-8 / UPC-A のチェックデジット */
+function validJan(code) {
+  if (!/^(\d{8}|\d{12}|\d{13})$/.test(code)) return false;
+  const d = code.split('').map(Number);
+  const check = d.pop();
+  let sum = 0;
+  d.reverse().forEach((n, i) => { sum += n * (i % 2 === 0 ? 3 : 1); });
+  return (10 - (sum % 10)) % 10 === check;
+}
+
+function beep() {
+  try {
+    const C = window.AudioContext || window.webkitAudioContext;
+    const ac = beep.ac || (beep.ac = new C());
+    const o = ac.createOscillator(); const g = ac.createGain();
+    o.frequency.value = 1760; g.gain.value = 0.15;
+    o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.09);
+  } catch (e) {}
+}
+
+function onCode(text) {
+  const code = String(text || '').replace(/\D/g, '');
+  if (!validJan(code)) { $('scanMsg').textContent = 'JAN ではないバーコードです（' + text + '）'; return; }
+  busy = true;
+  beep();
+  lookup(code);
+}
+
+// ───────── 検索 ─────────
+async function lookup(code) {
+  show('vResult');
+  $('resultBody').innerHTML = '<div class="card"><div class="jan">' + esc(code) + '</div><div class="spinner">Amazon1・Amazon2 を検索中…</div></div>';
+  try {
+    last = await api('lookup', { jan: code });
+    renderResult();
+  } catch (e) {
+    $('resultBody').innerHTML = '<div class="card"><div class="jan">' + esc(code) + '</div><p class="err">' + esc(e.message) + '</p>' +
+      (e.auth ? '<button class="sub" onclick="show(\'vSettings\')">設定を開く</button>' : '<button class="sub" id="btnRetry">もう一度</button>') + '</div>';
+    const r = $('btnRetry'); if (r) r.onclick = () => lookup(code);
+  }
+}
+
+function daysAgo(dateStr, today) {
+  if (!dateStr) return '';
+  const d = (new Date(today) - new Date(dateStr)) / 86400000;
+  if (isNaN(d)) return '';
+  if (d < 1) return '今日';
+  if (d < 31) return Math.round(d) + '日前';
+  if (d < 365) return Math.round(d / 30) + 'か月前';
+  return (d / 365).toFixed(1) + '年前';
+}
+
+function renderResult() {
+  const r = last;
+  const allProducts = [].concat.apply([], r.books.map((b) => b.products));
+  const allPurchases = [].concat.apply([], r.books.map((b) => b.purchases.map((p) => Object.assign({ book: b.name }, p))));
+  allPurchases.sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0));
+  const arrivals = r.books.filter((b) => b.lastArrival && b.lastArrival.date).map((b) => Object.assign({ book: b.name }, b.lastArrival));
+  arrivals.sort((a, b) => (b.date > a.date ? 1 : -1));
+  const totalStock = allProducts.reduce((s, p) => s + (typeof p.stock === 'number' ? p.stock : 0), 0);
+
+  // 国の初期値: 商品の ASIN の国（_CA など）。なければ前回の選択
+  const firstCountry = (allProducts.find((p) => p.country) || {}).country;
+  if (firstCountry && MARKETS[firstCountry] && !r._marketSet) { market = firstCountry; r._marketSet = true; }
+
+  let h = '<div class="card"><div class="jan">' + esc(r.jan) + '</div>';
+  if (r.known) {
+    h += '<div class="verdict ok">登録あり ・ 庫内在庫 合計 ' + totalStock + '</div>';
+  } else {
+    h += '<div class="verdict none">商品データに登録がありません</div>';
+  }
+  // 直近の仕入
+  const lp = allPurchases[0];
+  const la = arrivals[0];
+  if (lp || la) {
+    h += '<div style="margin-top:6px">';
+    if (lp) h += '<div class="last">直近の仕入 ' + esc(lp.date) + ' <small>' + esc(daysAgo(lp.date, r.today)) + ' ・ ' + esc(lp.shop) + '</small></div>';
+    if (la) h += '<div class="meta" style="color:var(--sub);font-size:14px">最後の入荷 ' + esc(la.date) + '（' + esc(daysAgo(la.date, r.today)) + (la.qty != null ? '・' + la.qty + '個' : '') + '・' + esc(la.book) + '）</div>';
+    h += '</div>';
+  } else {
+    h += '<p class="empty">仕入・入荷の記録はありません</p>';
+  }
+  h += '</div>';
+
+  if (!r.known) {
+    h += '<div class="card"><h2>商品を登録しますか？</h2>' +
+      '<button class="big" id="btnToRegister">商品を登録する</button></div>';
+  }
+
+  // ファイルごとの在庫
+  h += '<div class="card"><h2>在庫（商品データ）</h2>';
+  r.books.forEach((b) => {
+    h += '<div class="book ' + (b.key === 'book2' ? 'book2' : '') + '"><div class="bname">' + esc(b.name) + '</div>';
+    if (!b.products.length) h += '<div class="empty">登録なし</div>';
+    b.products.forEach((p) => {
+      const st = typeof p.stock === 'number' ? p.stock : null;
+      h += '<div class="prod">' +
+        (p.img ? '<img src="' + esc(p.img) + '" alt="" loading="lazy" onerror="this.remove()">' : '') +
+        '<div class="info"><div class="name">' + esc(p.name || '（商品名なし）') + '</div>' +
+        '<div class="meta">' + (p.country ? '<span class="tag">' + esc(p.country) + '</span>' : '') +
+        (p.child ? '<span class="tag">セット子 -' + esc(p.child) + '</span>' : '') +
+        esc(p.asin || 'ASINなし') + ' ・ ' + esc(p.fnsku || 'FNSKUなし') + ' ・ ' + p.row + '行目' +
+        (p.status ? ' ・ ' + esc(p.status) : '') + '</div></div>' +
+        '<div class="stock"><div class="n ' + (st === 0 ? 'zero' : '') + '">' + (st == null ? '—' : st) + '</div><div class="l">庫内在庫</div></div>' +
+        '</div>';
+    });
+    h += '</div>';
+  });
+  h += '</div>';
+
+  // 仕入の履歴
+  if (allPurchases.length) {
+    h += '<div class="card"><h2>仕入の履歴（新しい順）</h2><table class="pur">';
+    allPurchases.slice(0, 8).forEach((p) => {
+      const cls = p.status === '未入荷' ? 'pend' : 'done';
+      h += '<tr><td class="d">' + esc(p.date) + '</td><td>' + esc(p.shop) + '<br><span class="tag ' + cls + '">' + esc(p.status) + '</span>' +
+        '<span class="tag">' + esc(p.book) + '</span></td><td class="q">' + esc(p.qty) + '</td></tr>';
+    });
+    h += '</table></div>';
+  }
+
+  // セラーセントラル
+  const q = (allProducts.find((p) => p.asinBase) || {}).asinBase || r.jan;
+  const L = scLinks(market, q, r.jan);
+  h += '<div class="card"><h2>セラーセントラル（' + esc(market) + '）</h2><div class="chips" id="mkChips">' +
+    MARKET_KEYS.map((k) => '<button class="chip ' + (k === market ? 'on' : '') + '" data-m="' + k + '">' + k + '</button>').join('') + '</div>' +
+    '<div class="row2">' +
+    '<a class="sub" href="' + esc(L.fba) + '" target="_blank" rel="noopener">FBA在庫</a>' +
+    '<a class="sub" href="' + esc(L.inventory) + '" target="_blank" rel="noopener">在庫管理</a>' +
+    '<a class="sub" href="' + esc(L.addProduct) + '" target="_blank" rel="noopener">商品登録（出品）</a>' +
+    '<a class="sub" href="' + esc(L.shop) + '" target="_blank" rel="noopener">Amazonで見る</a>' +
+    '</div><p class="note">検索語: ' + esc(q) + (q === r.jan ? '（ASIN が未登録なので JAN）' : '') + '</p></div>';
+
+  if (r.known) h += '<button class="sub" id="btnToRegister">別の商品として登録する</button>';
+
+  $('resultBody').innerHTML = h;
+  document.querySelectorAll('#mkChips .chip').forEach((c) => c.onclick = () => { market = c.dataset.m; store.set('market', market); renderResult(); });
+  const tr = $('btnToRegister'); if (tr) tr.onclick = openRegister;
+}
+
+// ───────── 登録 ─────────
+let regBook = store.get('regBook', 'main');
+let regCountry = '';
+
+function openRegister() {
+  const r = last;
+  $('regJan').textContent = 'JAN ' + r.jan;
+  // まだ登録のないファイルを先に選ぶ
+  const missing = r.books.find((b) => !b.products.length);
+  if (missing && r.known) regBook = missing.key;
+  regCountry = market;
+  $('regName').value = ''; $('regAsin').value = ''; $('regPrice').value = ''; $('regIrisu').value = '1';
+  $('regMemo').value = store.get('lastMemo', '');
+  $('regMsg').innerHTML = '';
+  $('btnRegDo').disabled = false;
+  $('regFindAmazon').href = MARKETS[market].shop + '/s?k=' + encodeURIComponent(r.jan);
+  $('regFindSc').href = scLinks(market, r.jan, r.jan).addProduct;
+  renderRegChoices();
+  show('vRegister');
+}
+
+function renderRegChoices() {
+  $('regBook').innerHTML = books.map((b) => '<button class="' + b.key + (b.key === regBook ? ' on' : '') + '" data-k="' + b.key + '">' + esc(b.name) + '</button>').join('');
+  $('regBook').querySelectorAll('button').forEach((x) => x.onclick = () => { regBook = x.dataset.k; renderRegChoices(); });
+  $('regCountry').innerHTML = ['', ...MARKET_KEYS].map((k) => '<button class="chip ' + (k === regCountry ? 'on' : '') + '" data-c="' + k + '">' + (k || 'なし') + '</button>').join('');
+  $('regCountry').querySelectorAll('.chip').forEach((x) => x.onclick = () => { regCountry = x.dataset.c; renderRegChoices(); });
+}
+
+let regId = '';
+async function doRegister(force) {
+  const body = {
+    regId: regId = (force ? regId + 'f' : (regId || Date.now().toString(36) + Math.random().toString(36).slice(2, 8))),
+    book: regBook, jan: last.jan,
+    name: $('regName').value, asin: $('regAsin').value.trim().toUpperCase(), country: regCountry,
+    priceTax: $('regPrice').value.trim(), irisu: $('regIrisu').value.trim(), memo: $('regMemo').value,
+    force: !!force,
+  };
+  if (!body.name.trim()) { $('regMsg').innerHTML = '<span class="err">商品名を入れてください。</span>'; return; }
+  $('btnRegDo').disabled = true;
+  $('regMsg').innerHTML = '<span class="note">登録中…</span>';
+  try {
+    const res = await api('register', body);
+    if (res.duplicate) {
+      $('regMsg').innerHTML = '<span class="err">' + esc(res.message) + '</span><button class="sub" id="btnRegForce">それでも登録する</button>';
+      $('btnRegForce').onclick = () => doRegister(true);
+      $('btnRegDo').disabled = false;
+      return;
+    }
+    store.set('regBook', regBook);
+    store.set('lastMemo', body.memo);
+    regId = '';
+    $('regMsg').innerHTML = '<span class="okmsg">' + esc(res.bookName) + ' の ' + res.row + '行目に登録しました。</span>';
+    setTimeout(() => lookup(last.jan), 900);
+  } catch (e) {
+    $('regMsg').innerHTML = '<span class="err">' + esc(e.message) + '</span>';
+    $('btnRegDo').disabled = false;   // 押し直しても同じ登録IDなので二重にならない
+  }
+}
+
+// ───────── 設定 ─────────
+async function saveSettings() {
+  store.set('api', $('setUrl').value.trim());
+  store.set('key', $('setKey').value.trim());
+  $('setMsg').innerHTML = '<span class="note">接続を確認中…</span>';
+  try {
+    const res = await api('books');
+    books = res.books; store.set('books', books);
+    $('setMsg').innerHTML = '<span class="okmsg">つながりました（' + esc(books.map((b) => b.name).join('・')) + ' / 版 ' + esc(res.server) + '）</span>';
+    setTimeout(() => show('vScan'), 800);
+  } catch (e) {
+    $('setMsg').innerHTML = '<span class="err">' + esc(e.message) + '</span>';
+  }
+}
+
+// ───────── ボタン ─────────
+$('btnSettings').onclick = () => { $('setUrl').value = store.get('api', ''); $('setKey').value = store.get('key', ''); $('setMsg').innerHTML = ''; show('vSettings'); };
+$('btnSetSave').onclick = saveSettings;
+$('btnSetBack').onclick = () => show('vScan');
+$('btnNext').onclick = () => show('vScan');
+$('btnRestart').onclick = () => { stopCamera(); startCamera(); };
+$('btnManual').onclick = () => {
+  const code = $('manualJan').value.replace(/\D/g, '');
+  if (code.length < 8) { $('scanErr').textContent = 'JAN は8桁以上の数字です。'; return; }
+  $('manualJan').value = ''; $('manualJan').blur();
+  lookup(code);
+};
+$('manualJan').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnManual').click(); });
+$('btnPhoto').onclick = () => $('photoInput').click();
+$('photoInput').onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f || !zxingReady()) return;
+  const url = URL.createObjectURL(f);
+  try {
+    reader = reader || new ZXingBrowser.BrowserMultiFormatReader();
+    const res = await reader.decodeFromImageUrl(url);
+    onCode(res.getText());
+  } catch (err) {
+    $('scanErr').textContent = '写真からバーコードを読めませんでした。バーコードを大きく、まっすぐ撮ってください。';
+  } finally { URL.revokeObjectURL(url); }
+};
+$('btnRegDo').onclick = () => doRegister(false);
+$('btnRegCancel').onclick = () => { regId = ''; show('vResult'); };
+$('regAsin').addEventListener('input', (e) => {
+  // amazon の URL を貼っても ASIN だけ取り出す
+  const m = e.target.value.toUpperCase().match(/(?:\/DP\/|\/PRODUCT\/|^)([A-Z0-9]{10})(?:[\/?_]|$)/);
+  if (m && e.target.value.length > 10) e.target.value = m[1];
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopCamera(); else if (!$('vScan').classList.contains('hidden')) startCamera();
+});
+
+if (!store.get('api', '')) { $('btnSettings').click(); } else { show('vScan'); }
+</script>
+</body>
+</html>

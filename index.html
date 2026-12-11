@@ -107,6 +107,31 @@ table.pur td.q { white-space: nowrap; text-align: right; font-weight: 700; }
 .seg button { min-height: 48px; border-radius: 10px; border: 2px solid var(--line); background: var(--card); color: var(--text); font-size: 16px; font-weight: 700; }
 .seg button.on.main { border-color: var(--main); background: var(--main); color: #fff; }
 .seg button.on.book2 { border-color: var(--book2); background: var(--book2); color: #fff; }
+.seg button.on.mode { border-color: var(--btn); background: var(--btn); color: #fff; }
+#modeSeg { margin-bottom: 10px; }
+#cartBar {
+  display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 12px 14px; border-radius: 12px;
+  background: var(--soft); border: 1px solid var(--line); font-weight: 700;
+}
+#cartBar .t { flex: 1; }
+#cartBar button { width: auto; padding: 0 16px; margin: 0; min-height: 44px; }
+#cartFlash { font-size: 14px; color: var(--sub); margin-top: 6px; min-height: 1.5em; }
+.line { border-top: 1px solid var(--line); padding: 12px 0; }
+.line:first-child { border-top: 0; padding-top: 0; }
+.line .head { display: flex; gap: 8px; align-items: baseline; }
+.line .head .j { font-weight: 800; font-variant-numeric: tabular-nums; flex: 1; }
+.line .head button { border: 0; background: none; color: var(--warn); font-size: 15px; font-weight: 700; padding: 4px; }
+.line .lname { font-size: 14px; color: var(--sub); margin: 2px 0 6px; }
+.cand { display: flex; gap: 8px; align-items: center; width: 100%; text-align: left; padding: 10px; margin: 4px 0;
+  border: 2px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font-size: 15px; }
+.cand.on { border-color: var(--btn); background: var(--soft); }
+.cand .a { font-weight: 800; font-variant-numeric: tabular-nums; }
+.cand .n { font-size: 13px; color: var(--sub); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.qty { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px; }
+.qty.one { grid-template-columns: 1fr 2fr; }
+.qty label { font-size: 13px; color: var(--sub); font-weight: 700; display: block; }
+.qty input { padding: 10px; font-size: 20px; text-align: right; font-variant-numeric: tabular-nums; }
+.qprev { font-size: 13px; color: var(--sub); margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -118,6 +143,10 @@ table.pur td.q { white-space: nowrap; text-align: right; font-weight: 700; }
 <main>
   <!-- スキャン -->
   <section id="vScan">
+    <div class="seg" id="modeSeg">
+      <button class="mode" data-mode="look">調べる</button>
+      <button class="mode" data-mode="bulk">まとめて仕入</button>
+    </div>
     <div id="scanBox">
       <video id="video" playsinline muted autoplay></video>
       <div class="guide"></div>
@@ -133,11 +162,16 @@ table.pur td.q { white-space: nowrap; text-align: right; font-weight: 700; }
       <button class="big" id="btnManual">検索</button>
     </div>
     <p class="note" id="scanErr"></p>
+    <div id="bulkArea" class="hidden">
+      <div id="cartBar"><span class="t" id="cartTitle"></span><button class="big" id="btnCartOpen">リストを開く</button></div>
+      <div id="cartFlash"></div>
+    </div>
   </section>
 
   <!-- 結果 -->
   <section id="vResult" class="hidden">
     <div id="resultBody"></div>
+    <button class="sub hidden" id="btnToPurchase">この商品を仕入登録</button>
     <button class="big" id="btnNext">次をスキャン</button>
   </section>
 
@@ -169,6 +203,31 @@ table.pur td.q { white-space: nowrap; text-align: right; font-weight: 700; }
       <button class="big" id="btnRegDo">登録する</button>
       <button class="sub" id="btnRegCancel">やめる</button>
     </div>
+  </section>
+
+  <!-- 仕入登録（1商品・まとめて共通） -->
+  <section id="vPurchase" class="hidden">
+    <div class="card">
+      <h2 id="purTitle">仕入登録</h2>
+      <label class="f">登録先</label>
+      <div class="seg" id="purBook"></div>
+      <label class="f" for="purShop">取引先名（必須）</label>
+      <input id="purShop" list="shopList" autocomplete="off" placeholder="例 ヤマダ電機（キムラヤ）">
+      <datalist id="shopList"></datalist>
+      <div class="row2">
+        <div><label class="f" for="purTotal">合計（税込）</label><input id="purTotal" inputmode="numeric" autocomplete="off"></div>
+        <div><label class="f" for="purOrder">注文ID・メモ</label><input id="purOrder" autocomplete="off"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2 id="purLinesTitle">商品</h2>
+      <div id="purLines"></div>
+      <button class="sub hidden" id="btnPurScanMore">＋ スキャンして追加</button>
+    </div>
+    <p id="purMsg"></p>
+    <button class="big" id="btnPurDo">仕入を登録する</button>
+    <button class="sub" id="btnPurBack">戻る</button>
+    <button class="sub hidden" id="btnPurClear" style="color:var(--warn)">リストを空にする</button>
   </section>
 
   <!-- 設定 -->
@@ -250,8 +309,8 @@ async function api(action, body) {
 
 // ───────── 画面の切り替え ─────────
 function show(id) {
-  ['vScan', 'vResult', 'vRegister', 'vSettings'].forEach((v) => $(v).classList.toggle('hidden', v !== id));
-  if (id === 'vScan') startCamera(); else stopCamera();
+  ['vScan', 'vResult', 'vRegister', 'vPurchase', 'vSettings'].forEach((v) => $(v).classList.toggle('hidden', v !== id));
+  if (id === 'vScan') { renderMode(); startCamera(); } else stopCamera();
   window.scrollTo(0, 0);
 }
 
@@ -308,6 +367,17 @@ function beep() {
 function onCode(text) {
   const code = String(text || '').replace(/\D/g, '');
   if (!validJan(code)) { $('scanMsg').textContent = 'JAN ではないバーコードです（' + text + '）'; return; }
+  if (mode === 'bulk') {
+    // まとめて仕入: 画面はそのまま、リストに足して次を読む（同じ JAN を続けて読んだときは数えない）
+    const now = Date.now();
+    if (code === onCode.lastCode && now - onCode.lastAt < 2500) return;
+    onCode.lastCode = code; onCode.lastAt = now;
+    busy = true;
+    beep();
+    addToCart(code);
+    setTimeout(() => { busy = false; }, 1200);
+    return;
+  }
   busy = true;
   beep();
   lookup(code);
@@ -378,14 +448,14 @@ function renderResult() {
   h += '<div class="card"><h2>在庫（商品データ）</h2>';
   r.books.forEach((b) => {
     h += '<div class="book ' + (b.key === 'book2' ? 'book2' : '') + '"><div class="bname">' + esc(b.name) + '</div>';
-    if (!b.products.length) h += '<div class="empty">登録なし</div>';
+    if (!b.products.length) h += '<div class="empty">' + (b.matched ? 'セット品の子としてだけ登録（親が見つかりません）' : '登録なし') + '</div>';
     b.products.forEach((p) => {
       const st = typeof p.stock === 'number' ? p.stock : null;
       h += '<div class="prod">' +
         (p.img ? '<img src="' + esc(p.img) + '" alt="" loading="lazy" onerror="this.remove()">' : '') +
         '<div class="info"><div class="name">' + esc(p.name || '（商品名なし）') + '</div>' +
         '<div class="meta">' + (p.country ? '<span class="tag">' + esc(p.country) + '</span>' : '') +
-        (p.child ? '<span class="tag">セット子 -' + esc(p.child) + '</span>' : '') +
+        (p.viaChild ? '<span class="tag">子の JAN から</span>' : '') +
         esc(p.asin || 'ASINなし') + ' ・ ' + esc(p.fnsku || 'FNSKUなし') + ' ・ ' + p.row + '行目' +
         (p.status ? ' ・ ' + esc(p.status) : '') + '</div></div>' +
         '<div class="stock"><div class="n ' + (st === 0 ? 'zero' : '') + '">' + (st == null ? '—' : st) + '</div><div class="l">庫内在庫</div></div>' +
@@ -419,6 +489,7 @@ function renderResult() {
     '</div><p class="note">検索語: ' + esc(q) + (q === r.jan ? '（ASIN が未登録なので JAN）' : '') + '</p></div>';
 
   if (r.known) h += '<button class="sub" id="btnToRegister">別の商品として登録する</button>';
+  $('btnToPurchase').classList.toggle('hidden', !r.books.some((b) => (b.purchaseCands || []).length));
 
   $('resultBody').innerHTML = h;
   document.querySelectorAll('#mkChips .chip').forEach((c) => c.onclick = () => { market = c.dataset.m; store.set('market', market); renderResult(); });
@@ -433,7 +504,7 @@ function openRegister() {
   const r = last;
   $('regJan').textContent = 'JAN ' + r.jan;
   // まだ登録のないファイルを先に選ぶ
-  const missing = r.books.find((b) => !b.products.length);
+  const missing = r.books.find((b) => !b.matched);
   if (missing && r.known) regBook = missing.key;
   regCountry = market;
   $('regName').value = ''; $('regAsin').value = ''; $('regPrice').value = ''; $('regIrisu').value = '1';
@@ -484,6 +555,213 @@ async function doRegister(force) {
   }
 }
 
+// ───────── 仕入登録 ─────────
+// mode: 'look'（調べる）/ 'bulk'（まとめて仕入: 読むたびにリストに足す）
+let mode = store.get('mode', 'look');
+// cart: まとめて仕入のリスト（この端末に保存。アプリを閉じても残る）
+let cart = store.get('cart', null) || { book: store.get('purBook', 'main'), lines: [] };
+// pur: 仕入登録の画面で編集中のもの。1商品のときは cart とは別、まとめてのときは cart そのもの
+let pur = null;
+const shopCache = {};
+
+function saveCart() { store.set('cart', cart); }
+
+function renderMode() {
+  $('modeSeg').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+  $('bulkArea').classList.toggle('hidden', mode !== 'bulk');
+  $('btnManual').textContent = mode === 'bulk' ? '追加' : '検索';
+  renderCartBar();
+}
+function renderCartBar() {
+  const b = books.find((x) => x.key === cart.book) || books[0];
+  $('cartTitle').textContent = '仕入リスト（' + (b ? b.name : '') + '）' + cart.lines.length + '件';
+}
+
+function newLine(jan) {
+  return { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), jan: jan, status: 'loading', books: null, sel: {}, qty: {} };
+}
+
+function lineFromLookup(line, r) {
+  line.status = 'ok';
+  line.books = {};
+  r.books.forEach((b) => {
+    const prodName = (b.products[0] || {}).name || '';
+    line.books[b.key] = { cands: (b.purchaseCands || []).map((c) => Object.assign({}, c, { name: c.name || prodName })) };
+  });
+  // 候補が1つだけなら選んでおく
+  Object.keys(line.books).forEach((k) => { const c = line.books[k].cands; if (c.length === 1) line.sel[k] = c[0].asin; });
+}
+
+async function resolveLine(line, onDone) {
+  try {
+    lineFromLookup(line, await api('lookup', { jan: line.jan }));
+  } catch (e) {
+    line.status = 'err'; line.error = e.message;
+  }
+  onDone();
+}
+
+function addToCart(code) {
+  const dup = cart.lines.find((l) => l.jan === code);
+  if (dup) { $('cartFlash').textContent = code + ' はもうリストにあります（数はリストで入れてください）'; return; }
+  const line = newLine(code);
+  cart.lines.push(line);
+  saveCart(); renderCartBar();
+  $('cartFlash').textContent = code + ' を追加しました。確認中…';
+  resolveLine(line, () => {
+    saveCart();
+    const c = line.status === 'ok' ? line.books[cart.book].cands : [];
+    $('cartFlash').textContent = line.status === 'err' ? code + ': ' + line.error
+      : c.length ? '追加: ' + (c[0].name || c[0].asin).slice(0, 40) + (c.length > 1 ? '（候補' + c.length + '件・リストで選択）' : '')
+      : code + ' は ' + bookName(cart.book) + ' の商品データにありません';
+    if (pur === cart && !$('vPurchase').classList.contains('hidden')) renderPurLines();
+  });
+}
+
+function bookName(k) { return (books.find((b) => b.key === k) || {}).name || k; }
+
+function openPurchase(target) {
+  pur = target;
+  const bulk = pur === cart;
+  $('purTitle').textContent = bulk ? 'まとめて仕入登録' : '仕入登録';
+  $('btnPurScanMore').classList.toggle('hidden', !bulk);
+  $('btnPurClear').classList.toggle('hidden', !bulk);
+  $('purShop').value = pur.shop || '';
+  $('purTotal').value = pur.total || '';
+  $('purOrder').value = pur.orderId || '';
+  $('purMsg').innerHTML = '';
+  $('btnPurDo').disabled = false;
+  renderPurBook();
+  renderPurLines();
+  loadShops(pur.book);
+  show('vPurchase');
+  // 商品データにまだなかった行は、登録したかもしれないので確かめ直す
+  pur.lines.forEach((l) => {
+    if (l.status === 'ok' && !Object.keys(l.books).some((k) => l.books[k].cands.length)) {
+      l.status = 'loading';
+      resolveLine(l, () => { if (pur === cart) saveCart(); if (pur) renderPurLines(); });
+    }
+  });
+  renderPurLines();
+}
+
+function renderPurBook() {
+  $('purBook').innerHTML = books.map((b) => '<button class="' + b.key + (b.key === pur.book ? ' on' : '') + '" data-k="' + b.key + '">' + esc(b.name) + '</button>').join('');
+  $('purBook').querySelectorAll('button').forEach((x) => x.onclick = () => {
+    pur.book = x.dataset.k; store.set('purBook', pur.book);
+    if (pur === cart) saveCart();
+    renderPurBook(); renderPurLines(); loadShops(pur.book);
+  });
+}
+
+async function loadShops(book) {
+  const fill = (list) => { $('shopList').innerHTML = list.map((x) => '<option value="' + esc(x) + '">').join(''); };
+  if (shopCache[book]) return fill(shopCache[book]);
+  try { const r = await api('shops', { book: book }); shopCache[book] = r.shops; if (pur && pur.book === book) fill(r.shops); } catch (e) {}
+}
+
+/** QTY の入れ方（サーバーの qtyKind と同じ） */
+function qtyKind(asin) {
+  const m = String(asin || '').toUpperCase().match(/_([A-Z]{2})(?:-\d+)?$/);
+  const c = m ? m[1] : '';
+  if (c === 'UK' || c === 'AU') return 'N';
+  return c || 'NA';
+}
+function qtyPreview(asin, q) {
+  const kind = qtyKind(asin);
+  const n = (x) => { const v = Number(x); return v > 0 && Math.floor(v) === v ? v : 0; };
+  if (kind === 'N') return n(q.N) ? String(n(q.N)) : '';
+  const keys = kind === 'NA' ? ['US', 'CA', 'MX'] : [kind];
+  return keys.filter((c) => n(q[c])).map((c) => c.toLowerCase() + n(q[c])).join('');
+}
+
+function renderPurLines() {
+  const bulk = pur === cart;
+  $('purLinesTitle').textContent = '商品 ' + pur.lines.length + '件' + (pur.lines.length > 10 ? '（10件ごとに行を分けて書きます）' : '');
+  if (!pur.lines.length) { $('purLines').innerHTML = '<p class="empty">まだありません。「スキャンして追加」で読んでください。</p>'; return; }
+  $('purLines').innerHTML = pur.lines.map((l, i) => {
+    let h = '<div class="line" data-id="' + l.id + '"><div class="head"><span class="j">' + (i + 1) + '. ' + esc(l.jan) + '</span>' +
+      (bulk ? '<button data-act="del">削除</button>' : '') + '</div>';
+    if (l.status === 'loading') return h + '<div class="lname">確認中…</div></div>';
+    if (l.status === 'err') return h + '<div class="err">' + esc(l.error) + '</div><button class="sub" data-act="retry">もう一度</button></div>';
+    const cands = (l.books[pur.book] || { cands: [] }).cands;
+    if (!cands.length) {
+      return h + '<div class="err">' + esc(bookName(pur.book)) + ' の商品データにありません（ASIN のある行がありません）。' +
+        '先に商品を登録するか、このリストから削除してください。</div><button class="sub" data-act="register">商品を登録する</button></div>';
+    }
+    const sel = l.sel[pur.book];
+    if (cands.length > 1) {
+      h += '<div class="lname">' + (sel ? '' : '<span class="err">どれで仕入れるか選んでください</span>') + '</div>';
+      h += cands.map((c) => '<button class="cand ' + (c.asin === sel ? 'on' : '') + '" data-act="sel" data-asin="' + esc(c.asin) + '">' +
+        '<span class="a">' + esc(c.asin) + '</span><span class="n">' + esc(c.name || '') + '</span></button>').join('');
+    } else {
+      h += '<div class="lname">' + esc(cands[0].asin) + (cands[0].child ? '（セット品の子）' : '') + ' ・ ' + esc(cands[0].name || '') + '</div>';
+    }
+    if (sel) {
+      const kind = qtyKind(sel);
+      const keys = kind === 'NA' ? ['US', 'CA', 'MX'] : kind === 'N' ? ['N'] : [kind];
+      h += '<div class="qty ' + (keys.length === 1 ? 'one' : '') + '">' + (keys.length === 1 ? '<div></div>' : '') +
+        keys.map((k) => '<div><label>' + (k === 'N' ? '数' : k) + '</label><input inputmode="numeric" pattern="[0-9]*" data-q="' + k + '" value="' + esc(l.qty[k] || '') + '"></div>').join('') +
+        '</div><div class="qprev">書き込む QTY: <b data-prev>' + esc(qtyPreview(sel, l.qty) || '（未入力）') + '</b></div>';
+    }
+    return h + '</div>';
+  }).join('');
+
+  $('purLines').querySelectorAll('.line').forEach((el) => {
+    const l = pur.lines.find((x) => x.id === el.dataset.id);
+    el.querySelectorAll('[data-act]').forEach((b) => b.onclick = () => {
+      const act = b.dataset.act;
+      if (act === 'del') { pur.lines = pur.lines.filter((x) => x !== l); if (pur === cart) { cart.lines = pur.lines; saveCart(); } renderPurLines(); }
+      if (act === 'sel') { l.sel[pur.book] = b.dataset.asin; if (pur === cart) saveCart(); renderPurLines(); }
+      if (act === 'retry') { l.status = 'loading'; renderPurLines(); resolveLine(l, () => { if (pur === cart) saveCart(); renderPurLines(); }); }
+      if (act === 'register') { last = { jan: l.jan, books: [], known: false }; lookup(l.jan).then(() => { if (last && last.jan === l.jan) openRegister(); }); }
+    });
+    el.querySelectorAll('input[data-q]').forEach((inp) => inp.oninput = () => {
+      l.qty[inp.dataset.q] = inp.value.replace(/\D/g, '');
+      el.querySelector('[data-prev]').textContent = qtyPreview(l.sel[pur.book], l.qty) || '（未入力）';
+      if (pur === cart) saveCart();
+    });
+  });
+}
+
+function readPurHeader() {
+  pur.shop = $('purShop').value; pur.total = $('purTotal').value; pur.orderId = $('purOrder').value;
+  if (pur === cart) saveCart();
+}
+
+async function doPurchase() {
+  readPurHeader();
+  const errs = [];
+  if (!pur.shop.trim()) errs.push('取引先名を入れてください。');
+  if (!pur.lines.length) errs.push('商品がありません。');
+  const lines = [];
+  pur.lines.forEach((l, i) => {
+    const no = (i + 1) + '. ' + l.jan + ': ';
+    if (l.status !== 'ok') { errs.push(no + 'まだ確認できていません。'); return; }
+    const sel = l.sel[pur.book];
+    if (!(l.books[pur.book] || { cands: [] }).cands.length) { errs.push(no + bookName(pur.book) + ' の商品データにありません。'); return; }
+    if (!sel) { errs.push(no + 'どの ASIN で仕入れるか選んでください。'); return; }
+    if (!qtyPreview(sel, l.qty)) { errs.push(no + '数を入れてください。'); return; }
+    lines.push({ jan: l.jan, asin: sel, qty: l.qty });
+  });
+  if (errs.length) { $('purMsg').innerHTML = '<span class="err">' + esc(errs.join('\n')) + '</span>'; return; }
+  pur.regId = pur.regId || Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  $('btnPurDo').disabled = true;
+  $('purMsg').innerHTML = '<span class="note">登録中…</span>';
+  try {
+    const res = await api('purchase', { regId: pur.regId, book: pur.book, shop: pur.shop, total: pur.total, orderId: pur.orderId, lines: lines });
+    store.set('purBook', pur.book);
+    $('purMsg').innerHTML = '<span class="okmsg">' + esc(res.bookName) + ' の仕入管理フォーム回答 ' + res.rows.join('・') + '行目に ' + res.items + '商品を登録しました。</span>';
+    if (pur === cart) { cart = { book: cart.book, lines: [] }; saveCart(); }
+    pur = null;
+    setTimeout(() => show('vScan'), 1500);
+  } catch (e) {
+    // 押し直しても同じ regId なので二重に書かない
+    $('purMsg').innerHTML = '<span class="err">' + esc(e.message) + '</span>';
+    $('btnPurDo').disabled = false;
+  }
+}
+
 // ───────── 設定 ─────────
 async function saveSettings() {
   store.set('api', $('setUrl').value.trim());
@@ -509,7 +787,7 @@ $('btnManual').onclick = () => {
   const code = $('manualJan').value.replace(/\D/g, '');
   if (code.length < 8) { $('scanErr').textContent = 'JAN は8桁以上の数字です。'; return; }
   $('manualJan').value = ''; $('manualJan').blur();
-  lookup(code);
+  if (mode === 'bulk') addToCart(code); else lookup(code);
 };
 $('manualJan').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnManual').click(); });
 $('btnPhoto').onclick = () => $('photoInput').click();
@@ -533,6 +811,26 @@ $('regAsin').addEventListener('input', (e) => {
   const m = e.target.value.toUpperCase().match(/(?:\/DP\/|\/PRODUCT\/|^)([A-Z0-9]{10})(?:[\/?_]|$)/);
   if (m && e.target.value.length > 10) e.target.value = m[1];
 });
+$('modeSeg').querySelectorAll('button').forEach((b) => b.onclick = () => { mode = b.dataset.mode; store.set('mode', mode); renderMode(); });
+$('btnCartOpen').onclick = () => openPurchase(cart);
+$('btnToPurchase').onclick = () => {
+  const line = newLine(last.jan);
+  lineFromLookup(line, last);
+  // 登録先は、この商品の候補がある方（両方にあれば前回の登録先）
+  const pref = store.get('purBook', 'main');
+  const has = (k) => (line.books[k] || { cands: [] }).cands.length;
+  const book = has(pref) ? pref : (books.find((b) => has(b.key)) || {}).key || pref;
+  openPurchase({ book: book, lines: [line] });
+};
+['purShop', 'purTotal', 'purOrder'].forEach((id) => $(id).addEventListener('input', readPurHeader));
+$('btnPurDo').onclick = doPurchase;
+$('btnPurBack').onclick = () => { if (pur === cart) show('vScan'); else show('vResult'); };
+$('btnPurScanMore').onclick = () => { mode = 'bulk'; store.set('mode', mode); show('vScan'); };
+$('btnPurClear').onclick = () => {
+  if ($('btnPurClear').dataset.confirm !== '1') { $('btnPurClear').dataset.confirm = '1'; $('btnPurClear').textContent = 'もう一度押すと空にします'; return; }
+  $('btnPurClear').dataset.confirm = ''; $('btnPurClear').textContent = 'リストを空にする';
+  cart = { book: cart.book, lines: [] }; saveCart(); pur = cart; renderPurLines();
+};
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopCamera(); else if (!$('vScan').classList.contains('hidden')) startCamera();
 });
